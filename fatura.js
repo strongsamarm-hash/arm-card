@@ -92,3 +92,53 @@ export function resumir(f, marcas = {}) {
   }
   return { ...r, soma, confere: soma === f.total, restante, meses };
 }
+
+// ---------- previsto x real ----------
+const ordemMes = v => { const [a, m] = v.split('-').map(Number); return a * 12 + m; };
+export const distancia = (antes, depois) => ordemMes(depois.venc) - ordemMes(antes.venc);
+const COBRANCA = /ENCARGO|JUROS|MULTA|\bIOF\b|ANUIDADE|TARIFA|SEGURO|SAQUE/;
+
+// Confere a fatura nova com o que a anterior já anunciava. Todo lançamento cai em um só grupo.
+export function comparar(antes, depois, marcas = {}) {
+  const k = distancia(antes, depois);
+  const livres = new Set(depois.itens);
+  const r = { k, previsto: 0, vieram: [], assinaturas: [], faltou: [], mudou: [], novas: [], inesperado: [], creditos: [] };
+  const achar = (i, serve) => [...livres].filter(serve)
+    .sort((a, b) => (b.data === i.data) - (a.data === i.data) || Math.abs(a.valor - i.valor) - Math.abs(b.valor - i.valor))[0];
+
+  const parcelas = antes.itens.filter(i => i.de && i.de - i.n >= k);
+  const mensais = antes.itens.filter(i => destino(i, marcas) === 'talvez');
+  const resolver = (i, j, grupo) => {
+    r.previsto += i.valor;
+    if (!j) return void r.faltou.push(i);
+    livres.delete(j); grupo.push(j);
+    if (Math.abs(j.valor - i.valor) > 5) r.mudou.push({ ...j, antes: i.valor });   // até 5 centavos é arredondamento
+  };
+  // primeiro as que batem em tudo, para não trocar parcelas da mesma loja
+  const casa = i => j => j.de === i.de && j.n === i.n + k;
+  const pares = new Map();
+  for (const exata of [true, false]) for (const i of parcelas) {
+    if (pares.has(i)) continue;
+    const j = achar(i, j => casa(i)(j) && ![...pares.values()].includes(j) && (exata
+      ? chave(j) === chave(i) && j.data === i.data && Math.abs(j.valor - i.valor) <= 5
+      : chave(j) === chave(i) || (j.data === i.data && Math.abs(j.valor - i.valor) <= 5)));
+    if (j) pares.set(i, j);
+  }
+  for (const i of parcelas) resolver(i, pares.get(i), r.vieram);
+  for (const i of mensais) resolver(i, achar(i, j => !j.de && chave(j) === chave(i)), r.assinaturas);
+
+  const vistos = new Set();
+  for (const j of livres) {
+    const id = [j.data, chave(j), j.valor, j.n, j.de].join('|'), nome = chave(j);
+    if (j.valor < 0) r.creditos.push(j);
+    else if (COBRANCA.test(nome)) r.inesperado.push({ ...j, motivo: 'Cobrança do banco que não estava prevista' });
+    else if (j.de && j.n > k) r.inesperado.push({ ...j, motivo: `Já chegou na parcela ${j.n} sem ter aparecido antes` });
+    else if (vistos.has(id)) r.inesperado.push({ ...j, motivo: 'Igual a outra do mesmo dia: pode ser cobrança em dobro' });
+    else r.novas.push(j);
+    vistos.add(id);
+  }
+  const s = l => l.reduce((t, i) => t + i.valor, 0);
+  r.soma = Object.fromEntries(['vieram', 'assinaturas', 'faltou', 'novas', 'inesperado', 'creditos'].map(g => [g, s(r[g])]));
+  r.real = s(depois.itens);
+  return r;
+}

@@ -1,4 +1,4 @@
-import { lerFatura, resumir, destino, chave } from './fatura.js';
+import { lerFatura, resumir, destino, chave, comparar, distancia } from './fatura.js';
 
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -17,7 +17,9 @@ let dados = { faturas: {}, marcas: {} }, atual = '', guardou = true;
 try { const d = JSON.parse(localStorage.getItem(CH) || localStorage.getItem(CH_ANTIGA)); if (valido(d)) dados = d; } catch {}
 if (window.CANHOTO_INICIAL && !Object.keys(dados.faturas).length) dados.faturas[window.CANHOTO_INICIAL.venc] = window.CANHOTO_INICIAL;
 const salvar = () => { try { localStorage.setItem(CH, JSON.stringify(dados)); guardou = true; } catch { guardou = false; } };
-const lista = () => Object.keys(dados.faturas).sort().reverse();
+let ex = null;                                   // exemplo inventado: só na tela, nunca é gravado
+const fontes = () => ex || dados.faturas;
+const lista = () => Object.keys(fontes()).sort().reverse();
 
 function valido(d) {
   const int = Number.isSafeInteger;
@@ -32,8 +34,9 @@ const ui = { aba: 'volta', busca: '', ordem: 'valor' };
 let res = null, fat = null;
 
 function mostrar() {
-  if (!dados.faturas[atual]) atual = lista()[0] || '';
-  fat = dados.faturas[atual];
+  if (!fontes()[atual]) atual = lista()[0] || '';
+  fat = fontes()[atual];
+  $('faixa').hidden = !ex; $('selo').hidden = !!ex; $('sdados').hidden = !!ex;
   $('vazio').hidden = !!fat; $('cheio').hidden = $('corpo').hidden = !fat;
   $('qual').hidden = lista().length < 2;
   if (!fat) return;
@@ -62,7 +65,54 @@ function mostrar() {
     res.confere ? `<b>Conferido com o PDF.</b> Os ${fat.itens.length} lançamentos somam o total da fatura` : `<b>Atenção: a soma não fecha.</b> Os lançamentos lidos dão ${brl(res.soma)} e a fatura diz ${brl(fat.total)}. Confira antes de usar estes números`}${
     bateF ? ` e as parcelas a vencer dão os mesmos ${brl(fat.futuras)} informados pelo banco.` : banco ? `. As parcelas a vencer dão ${brl(res.restante)}; o banco informa ${brl(fat.futuras)}.` : '.'}</span>`;
 
-  meses(); filtros(); itens();
+  $('blinha').hidden = !res.meses.length;
+  if (res.meses.length) $('tlinha').textContent = `Linha do tempo: zera em ${curto(fat.venc, res.meses.length)}`;
+  comparacao(); meses(); filtros(); itens();
+}
+
+function comparacao() {
+  const el = $('scomp');
+  const ant = lista().map(v => fontes()[v]).find(f => f.venc < fat.venc);
+  const k = ant ? distancia(ant, fat) : 0, mes = nomeMes(fat.venc, 0);
+  if (!ant || k > 6) {
+    const prox = nomeMes(fat.venc, 1);
+    el.innerHTML = `<h2>Previsto e real</h2><div class="espera" style="margin-top:16px"><p>Quando você abrir a fatura de ${prox}, o app mostra aqui o que veio como previsto, o que foi compra nova e o que apareceu sem aviso. A previsão já está guardada: <b>${brl(res.volta + res.talvez)}</b>.</p><button id="verex">Ver como vai ficar</button></div>`;
+    $('verex').onclick = exemplo;
+    return;
+  }
+  const c = comparar(ant, fat, dados.marcas), S = c.soma, dif = c.real - c.previsto;
+  const segs = l => { const max = Math.max(c.previsto, S.vieram + S.assinaturas + S.novas + S.inesperado, 1); return l.filter(x => x[1] > 0).map(([cor, v]) => `<i style="width:${v / max * 100}%;background:${cor}"></i>`).join(''); };
+  const prevP = c.previsto - ant.itens.filter(i => destino(i, dados.marcas) === 'talvez').reduce((s, i) => s + i.valor, 0);
+  const linha = (i, extra) => `<li><span>${esc(i.nome)}${i.de ? ` ${i.n}/${i.de}` : ''}${extra ? `<small>${extra}</small>` : ''}</span><span class="num">${brl(i.valor)}</span></li>`;
+  const grupo = (cor, sinal, nome, det, itens, valor, extra = () => '', aberto) => itens.length ? `<details class="g${aberto ? ' alerta' : ''}"${aberto ? ' open' : ''} style="--c:${cor}"><summary><span class="q" aria-hidden="true">${sinal}</span><span><b>${nome}</b><small>${det}</small></span><span class="num">${valor}</span></summary><ul>${[...itens].sort((a, b) => b.valor - a.valor).map(i => linha(i, extra(i))).join('')}</ul></details>` : '';
+  const pl = (n, um, mais) => `${n} ${n === 1 ? um : mais}`;
+  const adiante = c.novas.filter(i => i.de > i.n);
+  el.innerHTML = `<h2>${cap(mes)} veio ${dif === 0 ? 'igual ao previsto' : `${brl(Math.abs(dif))} ${dif > 0 ? 'acima' : 'abaixo'} do previsto`}</h2>
+  <p>${S.novas ? `As compras novas somam ${brl(S.novas)}.` : 'Não houve compra nova.'} ${c.inesperado.length ? `${pl(c.inesperado.length, 'cobrança merece', 'cobranças merecem')} conferência.` : 'Nenhuma cobrança fora do esperado.'}${k > 1 ? ` A comparação usa a fatura de ${nomeMes(ant.venc, 0)}, porque as do meio não foram abertas.` : ''}</p>
+  <div class="dois"><div>
+  <div class="barra"><span>Previsto</span><span>${segs([[COR.volta, prevP], [COR.talvez, c.previsto - prevP]])}</span><span class="num">${brl(c.previsto)}</span></div>
+  <div class="barra"><span>Veio</span><span>${segs([[COR.volta, S.vieram], [COR.talvez, S.assinaturas], ['var(--nova)', S.novas], ['var(--ink)', S.inesperado]])}</span><span class="num">${brl(c.real)}</span></div></div><div>
+  ${grupo('var(--ink)', '!', 'Confira estas', 'não estavam previstas', c.inesperado, brl(S.inesperado), i => i.motivo, true)}
+  ${grupo('var(--nova)', '+', 'Compras novas', pl(c.novas.length, 'lançamento', 'lançamentos') + (adiante.length ? `, ${adiante.length} com parcelas pela frente` : ''), c.novas, brl(S.novas))}
+  ${grupo(COR.volta, '=', 'Parcelas previstas', pl(c.vieram.length, 'veio', 'vieram'), c.vieram, brl(S.vieram))}
+  ${grupo(COR.talvez, '=', 'Assinaturas previstas', pl(c.assinaturas.length, 'veio', 'vieram'), c.assinaturas, brl(S.assinaturas))}
+  ${grupo('var(--talvez)', '~', 'Mudaram de valor', 'já contadas acima', c.mudou, pl(c.mudou.length, 'item', 'itens'), i => `Antes ${brl(i.antes)}`)}
+  ${grupo('var(--sai)', '−', 'Previsto que não veio', 'terminou antes, foi cancelado ou atrasou', c.faltou, brl(S.faltou))}
+  ${grupo('var(--sai)', '−', 'Estornos e créditos', 'abateram a fatura', c.creditos, brl(S.creditos))}</div></div>`;
+}
+
+// Fatura seguinte inventada a partir da atual, para ver a comparação antes da hora
+function exemplo() {
+  const d = mais(fat.venc, 1), venc = `${d.a}-${String(d.m + 1).padStart(2, '0')}-${fat.venc.slice(8)}`;
+  const mm = String(mais(fat.venc, 0).m + 1).padStart(2, '0');
+  const seguem = fat.itens.filter(i => i.de > i.n).map(i => ({ ...i, n: i.n + 1 }));
+  if (seguem.length > 2) seguem.splice(1, 1);
+  const mensais = fat.itens.filter(i => destino(i, dados.marcas) === 'talvez').map((i, x) => x ? i : { ...i, valor: i.valor + 300 });
+  const n = (dia, nome, valor, p = 0, de = 0) => ({ data: `${dia}/${mm}`, nome: nome + ' (EXEMPLO)', cidade: '', valor, n: p, de });
+  const itens = [...seguem, ...mensais, n('03', 'SUPERMERCADO', 41280), n('05', 'POSTO', 18000), n('08', 'RESTAURANTE', 13650), n('09', 'FARMACIA', 7435), n('12', 'LOJA DE MOVEIS', 23990, 1, 6), n('14', 'LANCHONETE', 4200), n('14', 'LANCHONETE', 4200), n('15', 'SEGURO NOVO', 2990), n('16', 'ESTORNO LOJA', -5990)];
+  ex = { [fat.venc]: fat, [venc]: { venc, total: itens.reduce((s, i) => s + i.valor, 0), futuras: null, itens } };
+  atual = venc; $('fmes').textContent = nomeMes(venc, 0); mostrar(); scrollTo({ top: 0 });
+  $('scomp').scrollIntoView();
 }
 
 function meses() {
@@ -95,7 +145,7 @@ function itens() {
     const d = destino(i, dados.marcas), falta = i.de - i.n;
     const det = [i.data, i.cidade].filter(Boolean).map(esc).join(', ');
     const parc = i.de ? `<div class="pc" aria-hidden="true">${Array.from({ length: i.de }, (_, k) => `<i${k < i.n ? ' class="p"' : ''}></i>`).join('')}</div><div class="d">Parcela ${i.n} de ${i.de}. ${falta ? `${falta === 1 ? 'Falta 1' : `Faltam ${falta}`}, acaba em ${nomeMes(fat.venc, falta)}` : 'Terminou nesta fatura'}</div>`
-      : `<button data-marca="${esc(chave(i))}" data-v="${d !== 'talvez'}">${d === 'talvez' ? 'Não é assinatura' : 'Marcar como assinatura'}</button>`;
+      : ex ? '' : `<button data-marca="${esc(chave(i))}" data-v="${d !== 'talvez'}">${d === 'talvez' ? 'Não é assinatura' : 'Marcar como assinatura'}</button>`;
     return `<li class="it" style="--c:${COR[d]}"><div><b>${esc(i.nome)}</b><div class="d">${det}</div>${parc}</div><span class="num">${brl(i.valor)}</span></li>`;
   }).join('');
 }
@@ -131,6 +181,7 @@ async function abrirPdf(arq) {
     await tarefa.destroy();
     const f = lerFatura(pags);
     if (!f.itens.length) throw Error('formato');
+    ex = null;
     const antes = dados.faturas[f.venc];
     dados.faturas[f.venc] = f; atual = f.venc; salvar(); mostrar(); scrollTo({ top: 0 });
     avisar(!guardou ? 'Fatura lida, mas este navegador não deixou guardar. Ela some ao fechar.' : `Fatura de ${nomeMes(f.venc, 0)} ${antes ? 'atualizada' : 'adicionada'}.`);
@@ -166,7 +217,72 @@ async function importar(arq) {
   avisar('Cópia restaurada.', 'Desfazer', () => { dados = antes; salvar(); mostrar(); });
 }
 
+// ---------- linha do tempo do saldo ----------
+const calmo = matchMedia('(prefers-reduced-motion:reduce)');
+let passos = [], passo = 0, toca = 0, quadro = 0, valorTela = 0;
+function abrirLinha() {
+  let falta = res.restante;
+  passos = [{ k: 0, falta, paga: 0, fim: [] }, ...res.meses.map(m => ({ k: m.k, falta: falta -= m.valor, paga: m.valor, fim: m.fim }))];
+  const ult = passos.length - 1;
+  $('lnota').textContent = 'Só parcelas já compradas. Compras novas e assinaturas ficam de fora.';
+  $('lcol').innerHTML = passos.map((p, i) => { const h = p.falta / res.restante * 100, d = mais(fat.venc, p.k); return `<button data-p="${i}" aria-label="${MES[d.m]} de ${d.a}: falta ${brl(p.falta)}"><span><i class="p" style="height:${100 - h}%"></i><i class="r" style="height:${h}%"></i></span><em>${passos.length > 13 ? MES[d.m][0].toUpperCase() : MES[d.m].slice(0, 3)}</em></button>`; }).join('');
+  let ano = 0;
+  $('llis').innerHTML = passos.map((p, i) => {
+    const d = mais(fat.venc, p.k), virou = d.a !== ano; ano = d.a;
+    const nomes = p.fim.slice(0, 3).map(f => esc(f.nome)).join(', '), resto = p.fim.length - 3;
+    return `${virou ? `<li class="ano">${d.a}</li>` : ''}<li data-p="${i}"${i === ult ? ' class="fimli"' : ''}><div><b>${cap(MES[d.m])}</b><span class="num">${brl(p.falta)}</span></div><p>${i ? `Paga ${brl(p.paga)}.` : 'Saldo depois de pagar a fatura atual.'}${p.fim.length ? ` ${p.fim.length === 1 ? 'Acaba 1 parcela' : `Acabam ${p.fim.length} parcelas`}: ${nomes}${resto > 0 ? ` e mais ${resto}` : ''}.` : ''}</p>${i === ult ? '<span class="zero">Tudo quitado</span>' : ''}</li>`;
+  }).join('');
+  valorTela = res.restante; $('dlinha').showModal(); $('dlinha').scrollTop = 0; irPara(0);
+  tocar();
+}
+function irPara(i) {
+  passo = i; const p = passos[i], d = mais(fat.venc, p.k), ult = passos.length - 1;
+  $('ldet').textContent = !i ? `Hoje, depois da fatura de ${MES[d.m]}.` : i === ult ? `Em ${MES[d.m]} de ${d.a} você paga a última: ${brl(p.paga)}. Tudo quitado.` : `Depois de ${MES[d.m]} de ${d.a}, que leva ${brl(p.paga)}.${p.fim.length ? ` ${p.fim.length === 1 ? 'Acaba 1 parcela' : `Acabam ${p.fim.length} parcelas`}.` : ''}`;
+  $('lcol').querySelectorAll('button').forEach((b, x) => { b.classList.toggle('ja', x <= i); b.setAttribute('aria-current', x === i); });
+  const col = $('lcol'), b = col.children[i]; col.scrollLeft = b.offsetLeft - col.offsetLeft - col.clientWidth / 2;
+  $('llis').querySelectorAll('[data-p]').forEach(l => l.classList.toggle('atual', +l.dataset.p === i));
+  cancelAnimationFrame(quadro);
+  const de = valorTela, t0 = performance.now(), dur = calmo.matches ? 0 : 250;
+  const anda = t => { const f = dur ? Math.min(1, Math.max(0, (t - t0) / dur)) : 1; valorTela = Math.round(de + (p.falta - de) * f); $('lval').textContent = brl(valorTela); if (f < 1) quadro = requestAnimationFrame(anda); };
+  anda(t0);
+}
+function parar() { clearInterval(toca); toca = 0; $('lplay').textContent = passo >= passos.length - 1 ? 'Ver de novo' : 'Continuar'; }
+function tocar() {
+  if (passo >= passos.length - 1) irPara(0);
+  clearInterval(toca); $('lplay').textContent = 'Pausar';
+  toca = setInterval(() => { irPara(passo + 1); if (passo >= passos.length - 1) parar(); }, Math.max(350, Math.min(900, 11000 / passos.length)));
+  if (calmo.matches) parar();
+}
+$('blinha').onclick = abrirLinha;
+$('lplay').onclick = () => toca ? parar() : tocar();
+$('lfecha').onclick = () => $('dlinha').close();
+$('dlinha').addEventListener('close', () => { clearInterval(toca); toca = 0; cancelAnimationFrame(quadro); });
+$('lcol').onclick = e => { const b = e.target.closest('button'); if (b) { irPara(+b.dataset.p); parar(); } };
+
+// ---------- temas ----------
+const TEMAS = { recibo: 'Recibo', black: 'Black', cedula: 'Cédula', carbono: 'Carbono', maquininha: 'Maquininha' };
+const raiz = document.documentElement;
+function pintarTemas() {
+  const t = raiz.dataset.tema || 'recibo', m = raiz.dataset.modo || '';
+  $('temas').innerHTML = Object.entries(TEMAS).map(([k, n]) => `<button type="button" data-tema="${k}" aria-pressed="${k === t}"><i style="background:var(--sai)"></i><i style="background:var(--volta)"></i><i style="background:var(--talvez);height:9px"></i><em>${n}</em></button>`).join('');
+  for (const b of $('modos').querySelectorAll('button')) { b.setAttribute('aria-pressed', b.dataset.modo === m); b.disabled = t === 'black'; b.style.opacity = t === 'black' ? .45 : ''; }
+  $('mblack').hidden = t !== 'black';
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.content = getComputedStyle(document.querySelector('.campo')).backgroundColor;
+}
+function mudarTema(tema, modo) {
+  raiz.dataset.tema = tema; modo ? raiz.dataset.modo = modo : delete raiz.dataset.modo;
+  try { localStorage.setItem('arm-card:tema', JSON.stringify({ tema, modo })); } catch {}
+  pintarTemas();
+}
+$('btema').onclick = () => { pintarTemas(); $('dtema').showModal(); };
+$('temas').onclick = e => { const b = e.target.closest('button'); if (b) { mudarTema(b.dataset.tema, raiz.dataset.modo || ''); $('temas').querySelector(`[data-tema=${b.dataset.tema}]`).focus(); } };
+$('modos').onclick = e => { const b = e.target.closest('button'); if (b) mudarTema(raiz.dataset.tema || 'recibo', b.dataset.modo); };
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', pintarTemas);
+pintarTemas();
+
 // ---------- ações ----------
+$('sair').onclick = () => { ex = null; atual = ''; mostrar(); };
 $('pdf').onchange = e => { abrirPdf(e.target.files[0]); e.target.value = ''; };
 $('imp').onchange = e => { importar(e.target.files[0]); e.target.value = ''; };
 $('exp').onclick = exportar;

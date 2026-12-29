@@ -1,4 +1,4 @@
-const VERSAO = 'arm-card-v1';
+const VERSAO = 'arm-card-v3';
 const ARQ = ['./', 'index.html', 'app.js', 'fatura.js', 'manifest.webmanifest', 'lib/pdf.js', 'lib/pdf.worker.js', 'lib/mono.woff2', 'lib/display.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQ.map(a => new Request(a, { cache: 'reload' }))))));
 // apaga só versões antigas deste app; outros apps no mesmo endereço ficam intactos
