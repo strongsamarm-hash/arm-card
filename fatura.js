@@ -142,3 +142,55 @@ export function comparar(antes, depois, marcas = {}) {
   r.real = s(depois.itens);
   return r;
 }
+
+// ---------- categorias ----------
+// A ordem importa: a primeira regra que combina vence. O que não combina fica sem categoria, sem chute.
+const REGRAS = [
+  ['banco', /PARC\.? ?FATURA|ENCARGO|JUROS|MULTA|\bIOF\b|ANUIDADE|TARIFA|SEGURO SUPERPROTEGIDO|SAQUE/],
+  ['lazer', /PRIME(BR|\b)|AMAZON MUSIC|NETFLIX|SPOTIFY|DISNEY|\bHBO\b|GLOBOPLAY|YOUTUBE|DEEZER|PARAMOUNT|CINEMA|CINEPOLIS|KINOPLEX|TEATRO|INGRESSO|SYMPLA|STEAM|PLAYSTATION|XBOX|LIVRARIA|HOTEL|POUSADA|AIRBNB|BOOKING|LATAM|\bGOL\b|AZUL LINHAS|\bPARQUE\b/],
+  ['compras', /GRANADO|PERFUM|MAHOGANY|AVATIM|BOTICARIO|NATURA|SEPHORA|COSMETIC|HAVAN|RENNER|RIACHUELO|\bC ?& ?A\b|MARISA|ZARA|HERING|CENTAURO|NETSHOES|DAISO|AMERICANAS|MAGAZINE|MAGALU|CASAS BAHIA|SHOPEE|SHEIN|TIKTOK|MERCADO ?LIVRE|ALIEXPRESS|AMAZON|PRESENTES|MODAS?\b|CALCADOS|BOUTIQUE|\bSTORE\b|CANTINHO DOCE|\bSHOPPING\b|SAMSUNG|\bAPPLE\b/],
+  ['saude', /FARMA|DROGA|PAGUE MENOS|HOSPITAL|CLINICA|LABORATORIO|ODONTO|DENTAL|DENTISTA|MEDIC|OTICA|PSICO|FISIO|\bUNIMED\b|\bHAPVIDA\b|SMARTFIT|ACADEMIA|WELLHUB|GYMPASS|TOTALPASS/],
+  ['carro', /\bPOSTO\b|COMBUSTIV|SHELL|IPIRANGA|PETROBRAS|ESTACIONAMENTO|\bINDIGO\b|ESTAPAR|\bPARK(ING)?\b|\bUBER\b(?!.*EATS)|\b99 ?(APP|POP|TAXI)|AUTOMOV|AUTO ?PECAS|OFICINA|PNEU|SEM PARAR|CONECTCAR|VELOE|DETRAN/],
+  ['mercado', /SUPERMERC|MERCADINHO|HIPERMERC|MATEUS|ATACAD|ASSAI|CARREFOUR|PAO DE ACUCAR|HORTIFRUTI|EMPORIO|ACOUGUE|FRUTARIA|MERCEARIA|MERCANTIL/],
+  ['comida', /RESTAUR|PADARIA|PANIFICADORA|\bPAES\b|PIZZA|CHURRASC|GRILL|\bCAFE\b|CAFETERIA|LANCH|BURGU|HAMBURG|SUSHI|BONSAI|SORVET|GELAT|ACAI|BOLOS?\b|CONFEIT|CACAU|CHOCOLAT|\bCOCO\b|EXPRESSOCOCO|BODEGA|\bBAR\b|BOTECO|CHOPP|IFOOD|RAPPI|99 ?FOOD|MC ?DONALD|SUBWAY|BOBS|GIRAFFAS|HABIB|OUTBACK|COCO BAMBU|\bPAMPAS\b|DOLCI|CASA ?DI ?AMICI|DESFRUT/],
+  ['casa', /POTIGUAR|HOME ?CENTER|LEROY|TELHANORTE|CONSTRU|MATERIAIS|MOVEIS|\bZOO\b|\bPET|VETERIN|COBASI|TINTAS|ELETRICA|ENERGIA|EQUATORIAL|CAEMA|INTERNET|\b(CLARO|VIVO|TIM)\b/],
+];
+export const CATEGORIAS = ['comida', 'mercado', 'compras', 'saude', 'lazer', 'casa', 'carro', 'banco'];
+export function categoria(i, cats = {}) {
+  const k = chave(i);
+  return cats[k] || REGRAS.find(([, re]) => re.test(k))?.[0] || 'outros';
+}
+
+// Total por categoria e, dentro dela, por loja; do maior para o menor.
+export function porCategoria(f, cats = {}) {
+  const m = new Map();
+  for (const i of f.itens) {
+    const c = categoria(i, cats), k = chave(i);
+    if (!m.has(c)) m.set(c, { id: c, valor: 0, lojas: new Map() });
+    const g = m.get(c); g.valor += i.valor;
+    const l = g.lojas.get(k) || { chave: k, nome: i.nome, valor: 0, vezes: 0, datas: [] };
+    l.valor += i.valor; l.vezes++; l.datas.push(i.data); g.lojas.set(k, l);
+  }
+  return [...m.values()].map(g => ({ ...g, lojas: [...g.lojas.values()].sort((a, b) => b.valor - a.valor) }))
+    .sort((a, b) => (a.id === 'outros') - (b.id === 'outros') || b.valor - a.valor);
+}
+
+// Mapa de blocos: a área de cada bloco é proporcional ao valor. Devolve posições em %.
+export function mapa(vals, W, H) {
+  const tot = vals.reduce((a, b) => a + b, 0), out = [];
+  let x = 0, y = 0, w = W, h = H, i = 0;
+  const area = vals.map(v => v / tot * W * H);
+  while (i < area.length) {
+    const lado = Math.min(w, h); let n = 1, s = area[i];
+    const pior = (l, s) => Math.max(...l.map(a => Math.max(lado * lado * a / (s * s), s * s / (lado * lado * a))));
+    while (i + n < area.length && pior(area.slice(i, i + n + 1), s + area[i + n]) <= pior(area.slice(i, i + n), s)) s += area[i + n++];
+    const esp = s / lado; let p = 0;
+    for (let j = i; j < i + n; j++) {
+      const c = area[j] / esp;
+      out.push(w >= h ? { x, y: y + p, w: esp, h: c } : { x: x + p, y, w: c, h: esp }); p += c;
+    }
+    if (w >= h) { x += esp; w -= esp; } else { y += esp; h -= esp; }
+    i += n;
+  }
+  return out;
+}

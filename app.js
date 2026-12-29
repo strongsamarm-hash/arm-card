@@ -1,4 +1,4 @@
-import { lerFatura, resumir, destino, chave, comparar, distancia } from './fatura.js';
+import { lerFatura, resumir, destino, chave, comparar, distancia, CATEGORIAS, categoria, porCategoria, mapa } from './fatura.js';
 
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -13,8 +13,8 @@ const COR = { sai: 'var(--sai)', volta: 'var(--volta)', talvez: 'var(--talvez)' 
 
 // ---------- dados (chave própria: outros apps dividem o mesmo endereço) ----------
 const CH = 'arm-card:v1', CH_ANTIGA = 'canhoto:v1';
-let dados = { faturas: {}, marcas: {} }, atual = '', guardou = true;
-try { const d = JSON.parse(localStorage.getItem(CH) || localStorage.getItem(CH_ANTIGA)); if (valido(d)) dados = d; } catch {}
+let dados = { faturas: {}, marcas: {}, cats: {} }, atual = '', guardou = true;
+try { const d = JSON.parse(localStorage.getItem(CH) || localStorage.getItem(CH_ANTIGA)); if (valido(d)) dados = { ...d, cats: d.cats || {} }; } catch {}
 if (window.CANHOTO_INICIAL && !Object.keys(dados.faturas).length) dados.faturas[window.CANHOTO_INICIAL.venc] = window.CANHOTO_INICIAL;
 const salvar = () => { try { localStorage.setItem(CH, JSON.stringify(dados)); guardou = true; } catch { guardou = false; } };
 let ex = null;                                   // exemplo inventado: só na tela, nunca é gravado
@@ -25,6 +25,7 @@ function valido(d) {
   const int = Number.isSafeInteger;
   return !!d && typeof d === 'object' && !!d.faturas && typeof d.faturas === 'object' && !!d.marcas && typeof d.marcas === 'object' &&
     Object.values(d.marcas).every(v => typeof v === 'boolean') &&
+    (d.cats === undefined || (!!d.cats && typeof d.cats === 'object' && Object.values(d.cats).every(v => CATEGORIAS.includes(v)))) &&
     Object.entries(d.faturas).every(([k, f]) => /^\d{4}-\d\d-\d\d$/.test(k) && f?.venc === k && int(f.total) && Array.isArray(f.itens) &&
       f.itens.every(i => typeof i.nome === 'string' && typeof i.data === 'string' && int(i.valor) && int(i.n) && int(i.de) && i.n >= 0 && i.de >= i.n && i.de < 100));
 }
@@ -213,7 +214,7 @@ async function importar(arq) {
   if (!valido(d)) return avisar('Este arquivo não é uma cópia do Arm Card.');
   $('mimp').textContent = `A cópia tem ${Object.keys(d.faturas).length} fatura(s). Ela substitui as ${lista().length} que estão neste aparelho.`;
   if (!await perguntar($('dimp'))) return;
-  const antes = dados; dados = { faturas: d.faturas, marcas: d.marcas }; salvar(); mostrar();
+  const antes = dados; dados = { faturas: d.faturas, marcas: d.marcas, cats: d.cats || {} }; salvar(); mostrar();
   avisar('Cópia restaurada.', 'Desfazer', () => { dados = antes; salvar(); mostrar(); });
 }
 
@@ -258,6 +259,83 @@ $('lplay').onclick = () => toca ? parar() : tocar();
 $('lfecha').onclick = () => $('dlinha').close();
 $('dlinha').addEventListener('close', () => { clearInterval(toca); toca = 0; cancelAnimationFrame(quadro); });
 $('lcol').onclick = e => { const b = e.target.closest('button'); if (b) { irPara(+b.dataset.p); parar(); } };
+
+// ---------- para onde foi o dinheiro ----------
+const CAT = {
+  comida: ['Comida', 'M7 3v7a2 2 0 0 0 4 0V3M9 12v9M17 3c-2 1-3 4-3 8h3zM17 11v10'],
+  mercado: ['Mercado', 'M3 4h3l2 11h10l2-8H7M9 20h.1M17 20h.1'],
+  compras: ['Compras', 'M5 8h14l1 13H4zM8 8a4 4 0 0 1 8 0'],
+  saude: ['Saúde', 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z'],
+  lazer: ['Lazer', 'M4 5h16v14H4zM10 9l5 3-5 3z'],
+  casa: ['Casa e pet', 'M3 11l9-8 9 8M6 9v12h12V9M10 21v-6h4v6'],
+  carro: ['Carro e transporte', 'M3 16v-4l3-6h12l3 6v4zM3 12h18M6 16v3M18 16v3'],
+  banco: ['Banco e encargos', 'M3 9l9-6 9 6zM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18'],
+  outros: ['Sem categoria', 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 18v.1'],
+};
+const icone = c => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${CAT[c][1]}"/></svg>`;
+const pctTxt = (v, t) => { const p = v / t * 100; return p > 0 && p < 1 ? 'menos de 1%' : `${Math.round(p)}%`; };
+let grupos = [], abertas = new Set();
+
+function gastos() {
+  grupos = porCategoria(fat, dados.cats);
+  const total = fat.itens.reduce((s, i) => s + i.valor, 0), out = grupos.find(g => g.id === 'outros');
+  const conhecidos = grupos.filter(g => g.id !== 'outros'), um = conhecidos[0];
+  const consumo = conhecidos.filter(g => g.id !== 'banco');
+  const lider = consumo[0] || um;
+  $('gfrase').textContent = lider ? `O maior gasto foi com ${CAT[lider.id][0].toLowerCase()}: ${brl(lider.valor)}` : 'Classifique as lojas para ver o mapa';
+  const boca = ['comida', 'mercado'].reduce((s, c) => s + (grupos.find(g => g.id === c)?.valor || 0), 0);
+  $('gsub').textContent = `Fatura de ${nomeMes(fat.venc, 0)}, ${brl(total)}, contando as parcelas que vieram nela.${boca ? ` Comida e mercado juntos somam ${brl(boca)}, ${pctTxt(boca, total)} do total.` : ''}`;
+
+  const el = $('gmapa'), W = el.clientWidth, H = el.clientHeight;
+  const vis = grupos.filter(g => g.valor > total * .015).sort((a, b) => b.valor - a.valor), pos = W ? mapa(vis.map(g => g.valor), W, H) : [];
+  el.innerHTML = pos.map((r, i) => {
+    const g = vis[i], n = CAT[g.id][0], mini = r.w < 84 || r.h < 62, alto = r.h > 104;
+    return `<button data-c="${g.id}" class="${mini ? 'mini' : ''}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px" aria-label="${n}: ${brl(g.valor)}, ${pctTxt(g.valor, total)}">${mini || alto ? icone(g.id) : ''}${mini ? '' : `<b>${n}</b><span class="num${r.w > 185 && alto ? ' gg' : ''}">${brl(g.valor)}</span>${alto ? `<small>${pctTxt(g.valor, total)}</small>` : ''}`}</button>`;
+  }).join('');
+
+  const fora = $('gfalta'); fora.hidden = !out || !!ex;
+  if (out) {
+    const n = out.lojas.length;
+    fora.innerHTML = `<p><b>${n} ${n === 1 ? 'loja ainda está' : 'lojas ainda estão'} sem categoria</b>, somando ${brl(out.valor)}. O nome na fatura não deixa claro o que é. Diga uma vez e o app lembra nas próximas.</p><button class="bt" id="gclas">Classificar agora</button>`;
+    $('gclas').onclick = () => classificar(out.lojas);
+  }
+  const ant = lista().map(v => fontes()[v]).find(f => f.venc < fat.venc), antes = ant && new Map(porCategoria(ant, dados.cats).map(g => [g.id, g.valor]));
+  const max = Math.max(...grupos.map(g => g.valor), 1);
+  $('glis').innerHTML = [...grupos].sort((a, b) => b.valor - a.valor).map(g => {
+    const d = antes ? g.valor - (antes.get(g.id) || 0) : 0;
+    return `<details class="g" data-c="${g.id}"${abertas.has(g.id) ? ' open' : ''}><summary><span class="q">${icone(g.id)}</span><span><b>${CAT[g.id][0]}</b><small>${pctTxt(g.valor, total)}, ${g.lojas.length} ${g.lojas.length === 1 ? 'loja' : 'lojas'}${antes && d ? `. ${brl(Math.abs(d))} a ${d > 0 ? 'mais' : 'menos'} que em ${nomeMes(ant.venc, 0)}` : ''}</small><span class="bar"><i style="width:${Math.max(0, g.valor / max * 100)}%"></i></span></span><span class="num">${brl(g.valor)}</span></summary><ul>${g.lojas.map(l => `<li><span>${esc(l.nome)}${l.vezes > 1 ? `<small>${l.vezes} lançamentos</small>` : ''}</span><span class="num">${brl(l.valor)}</span>${ex ? '' : `<button data-troca="${esc(l.chave)}" aria-label="Trocar categoria de ${esc(l.nome)}">Trocar</button>`}</li>`).join('')}</ul></details>`;
+  }).join('');
+}
+$('bgasto').onclick = () => { abertas.clear(); $('dgasto').showModal(); $('dgasto').scrollTop = 0; gastos(); };
+$('gfecha').onclick = () => $('dgasto').close();
+const obsMapa = new ResizeObserver(() => { if ($('dgasto').open) gastos(); }); obsMapa.observe($('gmapa'));
+$('glis').addEventListener('toggle', e => { const c = e.target.dataset.c; if (c) e.target.open ? abertas.add(c) : abertas.delete(c); }, true);
+$('gmapa').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = $('glis').querySelector(`[data-c=${b.dataset.c}]`); d.open = true;
+  d.scrollIntoView({ behavior: calmo.matches ? 'auto' : 'smooth', block: 'start' }); d.querySelector('summary').focus({ preventScroll: true });
+};
+$('glis').onclick = e => {
+  const b = e.target.closest('[data-troca]'); if (!b) return;
+  classificar(grupos.flatMap(g => g.lojas).filter(l => l.chave === b.dataset.troca));
+};
+
+// classificação loja a loja
+let fila = [], vez = 0;
+function classificar(lojas) { fila = lojas; vez = 0; $('dclas').showModal(); pergunta(); }
+function pergunta() {
+  if (vez >= fila.length) return $('dclas').close();
+  const l = fila[vez], c = categoria({ nome: l.nome }, dados.cats);
+  $('cpos').textContent = fila.length > 1 ? `Loja ${vez + 1} de ${fila.length}` : 'Trocar categoria';
+  $('cnome').textContent = l.nome;
+  $('cdet').textContent = `${brl(l.valor)} em ${l.vezes === 1 ? '1 lançamento' : `${l.vezes} lançamentos`}, ${[...new Set(l.datas)].slice(0, 3).join(', ')}. O que é?`;
+  $('cops').innerHTML = CATEGORIAS.map(k => `<button type="button" data-c="${k}" aria-pressed="${k === c}">${icone(k)}${CAT[k][0]}</button>`).join('');
+  $('cvolta').hidden = fila.length < 2; $('cvolta').disabled = !vez; $('cvolta').style.opacity = vez ? '' : .4; $('cpula').hidden = fila.length < 2;
+}
+$('cops').onclick = e => { const b = e.target.closest('button'); if (b) { dados.cats[fila[vez].chave] = b.dataset.c; salvar(); vez++; pergunta(); } };
+$('cpula').onclick = () => { vez++; pergunta(); };
+$('cvolta').onclick = () => { if (vez) { vez--; pergunta(); } };
+$('dclas').addEventListener('close', () => { if ($('dgasto').open) gastos(); });
 
 // ---------- temas ----------
 const TEMAS = { recibo: 'Recibo', black: 'Black', cedula: 'Cédula', carbono: 'Carbono', maquininha: 'Maquininha' };

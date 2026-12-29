@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Arm Card</title>
-<meta name="claude:search" content="Arm Card lê o PDF da fatura do cartão Bradesco e mostra a fatura rasgada em duas partes: o que não vem no próximo mês e o que continua vindo. Tem linha do tempo animada do saldo de parcelas até zerar, calendário do fim das parcelas, comparação entre o previsto e o que veio, busca de lançamentos, histórico de faturas e cinco temas de cor. Visual de recibos de papel rasgados.">
+<meta name="claude:search" content="Arm Card lê o PDF da fatura do cartão Bradesco e mostra a fatura rasgada em duas partes: o que não vem no próximo mês e o que continua vindo. Tem mapa de gastos por categoria (comida, mercado, compras, saúde, lazer), linha do tempo animada do saldo de parcelas até zerar, calendário do fim das parcelas, comparação entre previsto e real e cinco temas. Visual de recibos rasgados.">
 <!--pwa--><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png"><meta name="theme-color" content="#cbbffb"><!--/pwa-->
 <style>
 @font-face{font-family:Mono;src:url(lib/mono.woff2) format("woff2");font-weight:300 700;font-display:swap}
@@ -60,7 +60,7 @@ h1{font-size:clamp(32px,7.4vw,52px);line-height:1.05;font-weight:900;letter-spac
 @keyframes rasga{from{transform:none}}
 #ls li:nth-child(n+4){display:none}
 @media(min-width:760px){#ls li:nth-child(n+4){display:flex}.tira .gr{font-size:clamp(38px,5.4vw,54px)}.t-talvez .gr{font-size:28px}.recibo{grid-template-columns:1.25fr 1fr;grid-template-rows:auto 1fr;column-gap:26px}.t-sai{grid-row:1/3}.t-volta{margin-top:0}}
-#blinha{margin-top:24px;min-height:52px;padding:0 20px;text-align:left}#blinha svg{width:22px;height:22px;flex:none}@media(max-width:480px){#blinha{width:100%;justify-content:center}}
+#blinha,#bgasto{margin:24px 8px 0 0;min-height:52px;padding:0 20px;text-align:left}#blinha svg,#bgasto svg{width:22px;height:22px;flex:none}@media(max-width:480px){#blinha,#bgasto{width:100%;justify-content:center;margin-right:0}#bgasto{margin-top:10px}}
 .selo{display:flex;gap:10px;margin-top:24px;font-size:15px;max-width:74ch}.selo svg{width:22px;flex:none;height:22px;margin-top:1px}
 .vazio{padding:10px 0 30px;display:grid;gap:26px}.vazio .fig{display:grid;max-width:420px}
 .vazio .fig div{height:92px}.vazio .fig .t-sai,.vazio .fig .t-volta{display:grid;place-items:center;font-weight:800;padding:0 16px}
@@ -86,6 +86,7 @@ h1{font-size:clamp(32px,7.4vw,52px);line-height:1.05;font-weight:900;letter-spac
       <section class="tira t-talvez"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Assinaturas que devem voltar</h2><b class="gr num" id="vt"></b><p id="pt"></p></section>
     </div>
     <button class="bt" id="blinha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h5v5h5v5h5v4h3"/></svg><span id="tlinha"></span></button>
+    <button class="bt" id="bgasto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h11v16H3zM14 4h7v7h-7M14 11h7v9h-7"/></svg><span>Para onde foi o dinheiro</span></button>
     <p class="selo" id="selo" role="status"></p>
   </div>
 </div></header>
@@ -131,7 +132,21 @@ main>section{padding:44px 0 0}main h2+p{color:var(--suave);margin:6px 0 18px;max
 #aviso{position:fixed;inset:auto 16px 16px;max-width:520px;margin:auto;background:var(--ink);color:var(--bg);border-radius:6px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:9;font-weight:600}
 #aviso button{border-color:currentColor;flex:none}
 dialog{border:0;border-radius:8px;background:var(--papel);color:var(--ink);padding:22px;width:min(420px,calc(100vw - 32px))}dialog::backdrop{background:#150e26b0}
-dialog input{width:100%;min-height:48px;font-size:16px;border:1.5px solid var(--linha);background:var(--bg);border-radius:6px;padding:0 12px;margin:14px 0}#dlinha{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0;padding:0;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+dialog input{width:100%;min-height:48px;font-size:16px;border:1.5px solid var(--linha);background:var(--bg);border-radius:6px;padding:0 12px;margin:14px 0}[data-c]{--k:var(--papel)}[data-c=comida]{--k:#ffb066}[data-c=mercado]{--k:#e0cf62}[data-c=compras]{--k:#f7a3d3}[data-c=saude]{--k:#74d8d4}[data-c=lazer]{--k:#b0a4ff}[data-c=casa]{--k:#d3b896}[data-c=carro]{--k:#92c4ff}[data-c=banco]{--k:#bcc1cc}[data-c=outros]{--k:#f1eee6}
+#dgasto .campo{padding:14px 0 22px}#dgasto h3{font-size:clamp(26px,7vw,40px);line-height:1.1;font-weight:900;letter-spacing:-.02em;margin:14px 0 6px;text-wrap:balance}
+#gmapa{position:relative;height:clamp(300px,52vh,440px);margin-top:16px}
+#gmapa button{position:absolute;border:0;border-radius:0;background:var(--k);color:var(--tinta);padding:9px 10px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;overflow:hidden;min-height:0;box-shadow:inset 0 0 0 1.5px var(--campo);line-height:1.2}
+#gmapa button[data-c=outros]{background:repeating-linear-gradient(135deg,#0000 0 9px,#1d133812 9px 11px),var(--k)}
+#gmapa svg{width:24px;height:24px;flex:none;margin-bottom:auto}#gmapa .num{font-weight:700;font-size:15px}#gmapa .gg{font-size:clamp(20px,5.6vw,30px);letter-spacing:-.04em}#gmapa small{font-size:14px}
+#gmapa .mini{padding:4px;align-items:center;justify-content:center}#gmapa .mini svg{margin:0;width:20px;height:20px}
+.gcorpo{padding-top:20px;padding-bottom:60px}
+#gfalta{border:2px dashed var(--suave);border-radius:6px;padding:16px;margin-bottom:16px;display:grid;gap:12px;justify-items:start}
+#glis .g summary{grid-template-columns:36px 1fr auto 14px;min-height:62px}#glis .g .q{width:36px;height:36px;background:var(--k)}#glis .q svg{width:22px;height:22px}
+#glis .bar{display:block;height:6px;background:var(--linha);margin-top:6px}#glis .bar i{display:block;height:100%;background:var(--k);min-width:2px}
+#glis .g ul{padding-left:46px}#glis li{align-items:center}#glis li button{min-height:44px;border:0;padding:0 0 0 8px;font-size:14px;text-decoration:underline;text-underline-offset:3px;flex:none}#glis li span:first-child{flex:1}
+#dclas form>b{display:block;font-size:22px;line-height:1.2;margin-top:14px;overflow-wrap:anywhere}#cops{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+#cops button{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 10px;background:var(--k);color:var(--tinta);border:0;text-align:left;font-size:15px;line-height:1.15}#cops button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}#cops svg{width:22px;height:22px;flex:none}
+#dgasto,#dlinha{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0;padding:0;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
 #dlinha .campo{padding:14px 0 18px;position:sticky;top:0;z-index:2}#dlinha .campo p{margin:0}
 .lt{display:flex;align-items:center;justify-content:space-between;gap:10px}.lt h2{font-size:21px}
 #lval{display:block;font-size:clamp(38px,11vw,60px);line-height:1.1;font-weight:700;letter-spacing:-.05em;margin-top:8px}
@@ -170,6 +185,9 @@ dialog .dados{justify-content:flex-end;margin-top:16px}dialog p{margin-top:8px}
 <dialog id="dimp"><form method="dialog"><h2>Restaurar esta cópia?</h2><p id="mimp"></p><div class="dados"><button value="">Cancelar</button><button class="bt" value="ok">Restaurar</button></div></form></dialog>
 <dialog id="dlinha" aria-labelledby="lh"><div class="campo"><div class="w"><div class="lt"><h2 id="lh">Falta pagar em parcelas</h2><button id="lfecha">Fechar</button></div>
 <b class="num" id="lval"></b><p id="ldet"></p><div id="lcol"></div><div class="lt" style="margin-top:12px"><small id="lnota"></small><button id="lplay" class="bt" style="flex:none"></button></div></div></div><ol class="w" id="llis"></ol></dialog>
+<dialog id="dgasto" aria-labelledby="gh"><div class="campo"><div class="w"><div class="lt"><h2 id="gh">Para onde foi o dinheiro</h2><button id="gfecha">Fechar</button></div>
+<h3 id="gfrase"></h3><p id="gsub"></p><div id="gmapa"></div></div></div><div class="w gcorpo"><div id="gfalta"></div><div id="glis"></div></div></dialog>
+<dialog id="dclas" aria-labelledby="cnome"><form method="dialog"><small id="cpos"></small><b id="cnome"></b><p id="cdet"></p><div id="cops"></div><div class="dados"><button type="button" id="cvolta">Voltar</button><button type="button" id="cpula">Pular</button><button value="">Fechar</button></div></form></dialog>
 <dialog id="dtema"><form method="dialog"><h2>Tema do Arm Card</h2><div class="temas" id="temas"></div>
 <fieldset id="modos"><legend>Claro ou escuro</legend><button type="button" data-modo="">Igual ao aparelho</button><button type="button" data-modo="claro">Claro</button><button type="button" data-modo="escuro">Escuro</button></fieldset><p id="mblack">O tema Black é sempre escuro.</p>
 <div class="dados"><button class="bt" value="ok">Pronto</button></div></form></dialog>
