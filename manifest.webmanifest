@@ -1,0 +1,3 @@
+{"id":"./","name":"Arm Card: o que volta na fatura","short_name":"Arm Card","description":"Lê o PDF da fatura do cartão e mostra o que vem e o que não vem no próximo mês.","lang":"pt-BR","start_url":"./","scope":"./","display":"standalone","background_color":"#cbbffb","theme_color":"#cbbffb",
+"icons":[{"src":"icons/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icons/icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icons/maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}],
+"share_target":{"action":"./receber","method":"POST","enctype":"multipart/form-data","params":{"files":[{"name":"fatura","accept":["application/pdf",".pdf"]}]}}}

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arm Card</title>
+<meta name="claude:search" content="Arm Card lê o PDF da fatura do cartão Bradesco e mostra a fatura rasgada em duas partes: o que não vem no próximo mês e o que continua vindo. Tem calendário do fim das parcelas, busca de lançamentos e histórico de faturas. Visual de recibos de papel verde, coral e amarelo sobre lilás.">
+<!--pwa--><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png"><meta name="theme-color" content="#cbbffb"><!--/pwa-->
+<style>
+@font-face{font-family:Mono;src:url(lib/mono.woff2) format("woff2");font-weight:300 700;font-display:swap}
+@font-face{font-family:Display;src:url(lib/display.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#f6f3ff,#150e26);--campo:light-dark(#cbbffb,#2b1e57);--ink:light-dark(#1d1338,#f1ecff);--suave:light-dark(#574b7a,#b9add9);--papel:light-dark(#fff,#21173b);--linha:light-dark(#d9d0f3,#3d3063);--sai:#4bdc9b;--volta:#ff7a66;--talvez:#ffce4a;--tinta:#1d1338;--foco:light-dark(#4a2fd0,#cbbffb)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Display,system-ui,sans-serif;overflow-x:clip}
+h1,h2,p{margin:0}h2{font-size:26px;line-height:1.15;font-weight:800;letter-spacing:-.01em}
+.w{max-width:1120px;margin:auto;padding:0 16px}
+.num{font-family:Mono,ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+button,input,select{font:inherit;color:inherit}
+button,select,.bt{min-height:44px;border-radius:6px;border:1.5px solid var(--ink);background:none;padding:0 16px;font-weight:700;cursor:pointer}
+.bt{display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:var(--bg)}
+button:active,.bt:active{transform:translateY(1px)}
+:focus-visible,.bt:focus-within{outline:3px solid var(--foco);outline-offset:2px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.campo{background:var(--campo);padding:14px 0 40px}
+.topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:26px}
+.marca{display:flex;align-items:center;gap:10px;font-weight:900;font-size:21px;margin-right:auto}
+.marca svg{width:30px;height:30px}
+h1{font-size:clamp(32px,7.4vw,52px);line-height:1.05;font-weight:900;letter-spacing:-.02em;text-wrap:balance}
+.campo .sub{margin:12px 0 26px;max-width:60ch}
+.recibo{display:grid;gap:0}
+.t-sai,.t-volta{clip-path:inset(1px 0)}.tira{color:var(--tinta);padding:20px 20px 26px;--z:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/18px 100%;transition:transform .25s}
+.tira h2{font-size:17px;font-weight:800;display:flex;gap:8px;align-items:center}
+.tira h2 svg{width:22px;height:22px;flex:none}
+.tira .gr{font-size:clamp(34px,10.5vw,54px);line-height:1.1;font-weight:700;letter-spacing:-.05em;margin:6px 0 2px;display:block}
+.tira ul{list-style:none;margin:14px 0 0;padding:10px 0 0;border-top:2px dashed #1d133870}
+.tira li{display:flex;gap:10px;justify-content:space-between;font:500 14px/1.75 Mono,monospace}
+.tira li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t-sai{background:var(--sai);transform:rotate(-1.6deg);padding-bottom:34px;-webkit-mask:var(--z);mask:var(--z);animation:rasga .25s ease-out}
+.t-volta{background:var(--volta);margin-top:8px;padding-top:32px;--z:conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) 50%/18px 100%;-webkit-mask:var(--z);mask:var(--z)}
+.t-talvez{background:var(--talvez);border-top:3px dotted var(--campo);padding-block:16px 20px}
+.t-talvez .gr{font-size:28px}
+@keyframes rasga{from{transform:none}}
+#ls li:nth-child(n+4){display:none}
+@media(min-width:760px){#ls li:nth-child(n+4){display:flex}.tira .gr{font-size:clamp(38px,5.4vw,54px)}.t-talvez .gr{font-size:28px}.recibo{grid-template-columns:1.25fr 1fr;grid-template-rows:auto 1fr;column-gap:26px}.t-sai{grid-row:1/3}.t-volta{margin-top:0}}
+.selo{display:flex;gap:10px;margin-top:24px;font-size:15px;max-width:74ch}.selo svg{width:22px;flex:none;height:22px;margin-top:1px}
+.vazio{padding:10px 0 30px;display:grid;gap:26px}.vazio .fig{display:grid;max-width:420px}
+.vazio .fig div{height:92px}.vazio .fig .t-sai,.vazio .fig .t-volta{display:grid;place-items:center;font-weight:800;padding:0 16px}
+</style>
+<header class="campo"><div class="w">
+  <div class="topo">
+    <div class="marca"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#4bdc9b" stroke="#1d1338" stroke-width="2" stroke-linejoin="round" d="M6 2h20v11l-4 3-4-3-4 3-4-3-4 3z" transform="rotate(-5 16 9)"/><path fill="#ff7a66" stroke="#1d1338" stroke-width="2" stroke-linejoin="round" d="M6 21l4-3 4 3 4-3 4 3 4-3v12H6z"/></svg>Arm Card</div>
+    <select id="qual" aria-label="Fatura mostrada" hidden></select>
+    <label class="bt"><input type="file" id="pdf" accept="application/pdf,.pdf">Abrir PDF</label>
+  </div>
+  <div class="vazio" id="vazio" hidden>
+    <div><h1>O que volta na próxima fatura?</h1>
+    <p class="sub">Toque em <b>Abrir PDF</b> e escolha a fatura do cartão Bradesco. O arquivo é lido aqui no aparelho e não é enviado para lugar nenhum.</p></div>
+    <div class="fig" aria-hidden="true"><div class="tira t-sai">Não vem no próximo mês</div><div class="tira t-volta">Continua vindo</div></div>
+  </div>
+  <div id="cheio" hidden>
+    <h1 id="titulo"></h1><p class="sub" id="sub"></p>
+    <div class="recibo">
+      <section class="tira t-sai"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg><span id="hs"></span></h2><b class="gr num" id="vs"></b><p id="ps"></p><ul id="ls"></ul></section>
+      <section class="tira t-volta"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg><span id="hv"></span></h2><b class="gr num" id="vv"></b><p id="pv"></p><ul id="lv"></ul></section>
+      <section class="tira t-talvez"><h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Assinaturas que devem voltar</h2><b class="gr num" id="vt"></b><p id="pt"></p></section>
+    </div>
+    <p class="selo" id="selo" role="status"></p>
+  </div>
+</div></header>
+<main class="w" id="corpo" hidden>
+<style>
+main>section{padding:44px 0 0}main h2+p{color:var(--suave);margin:6px 0 18px;max-width:62ch}
+.mes{border-top:1px solid var(--linha)}
+.mes summary,.mes .linha{display:grid;grid-template-columns:62px 1fr 104px;gap:10px;align-items:center;min-height:48px;list-style:none}
+.mes summary{cursor:pointer}.mes summary::-webkit-details-marker{display:none}
+.mes .m{font-weight:700}.mes .num{text-align:right;font-weight:600;font-size:15px}
+.tr{height:26px;position:relative}.tr i{display:block;height:100%;background:var(--volta);min-width:3px}
+.tr small{position:absolute;left:8px;top:3px;font-size:13px;font-weight:700;color:var(--tinta);white-space:nowrap}
+.tr small.fora{color:var(--ink)}
+.mes ul{list-style:none;margin:0;padding:2px 0 14px 72px;font-size:15px}
+.mes li{display:flex;justify-content:space-between;gap:10px;padding:3px 0}.mes li span:first-child{overflow-wrap:anywhere}
+@media(min-width:700px){.mes summary,.mes .linha{grid-template-columns:90px 1fr 120px}.mes ul{padding-left:100px;max-width:640px}}
+.fil{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.fil button{border-color:var(--linha);padding:0 13px;display:flex;align-items:center;gap:8px}
+.fil button::before,.it::before{content:"";width:12px;height:12px;border-radius:3px;background:var(--c)}
+.fil button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fil .tudo::before{display:none}
+.busca{display:flex;gap:8px;margin-bottom:8px}.busca input{flex:1;min-height:46px;font-size:16px;border:1.5px solid var(--linha);background:var(--papel);border-radius:6px;padding:0 14px}.busca select{border-color:var(--linha);max-width:46%}
+#soma{font-size:15px;color:var(--suave);margin:10px 0}
+#lista{list-style:none;margin:0;padding:0}
+.it{display:grid;grid-template-columns:12px 1fr auto;column-gap:12px;align-items:start;border-top:1px solid var(--linha);padding:12px 0}
+.it::before{margin-top:6px}
+.it b{font-weight:700;overflow-wrap:anywhere;line-height:1.3;display:block}
+.it .d{font-size:14px;color:var(--suave)}
+.it .num{font-weight:600}
+.pc{display:flex;gap:3px;margin:7px 0 3px;max-width:230px}.pc i{flex:1;height:8px;background:var(--linha)}.pc .p{background:var(--ink)}
+.it button{min-height:44px;font-size:14px;padding:0 10px;border:0;text-decoration:underline;text-underline-offset:3px;margin:0 0 -8px -10px;color:var(--ink)}
+.dados{display:flex;flex-wrap:wrap;gap:8px}main>section:last-child{padding-bottom:70px}
+#aviso{position:fixed;inset:auto 16px 16px;max-width:520px;margin:auto;background:var(--ink);color:var(--bg);border-radius:6px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:9;font-weight:600}
+#aviso button{border-color:currentColor;flex:none}
+dialog{border:0;border-radius:8px;background:var(--papel);color:var(--ink);padding:22px;width:min(420px,calc(100vw - 32px))}dialog::backdrop{background:#150e26b0}
+dialog input{width:100%;min-height:48px;font-size:16px;border:1.5px solid var(--linha);background:var(--bg);border-radius:6px;padding:0 12px;margin:14px 0}dialog .dados{justify-content:flex-end;margin-top:16px}dialog p{margin-top:8px}
+</style>
+<section><h2>Quando as parcelas vão embora</h2><p id="pm"></p><div id="meses"></div></section>
+<section><h2>Lançamentos</h2><p>Compra que se repete todo mês? Marque como assinatura e os totais mudam. A marcação vale também para as próximas faturas.</p>
+  <div class="fil" id="fil"></div>
+  <div class="busca"><input id="busca" type="search" placeholder="Buscar loja" aria-label="Buscar loja"><select id="ordem" aria-label="Ordenar"><option value="valor">Maior valor</option><option value="data">Ordem da fatura</option><option value="fim">Fim da parcela</option></select></div>
+  <p id="soma" aria-live="polite"></p><ul id="lista"></ul></section>
+<section><h2>Seus dados</h2><p>As faturas ficam só neste aparelho. Guarde uma cópia para não perder o histórico ou para levar a outro aparelho.</p>
+  <div class="dados"><button id="exp">Salvar cópia</button><label class="bt"><input type="file" id="imp" accept="application/json,.json">Restaurar cópia</label><button id="del">Apagar esta fatura</button></div></section>
+</main>
+<div id="aviso" role="status" hidden><span></span><button hidden></button></div>
+<dialog id="dsenha"><form method="dialog"><h2>PDF com senha</h2><p id="msenha">Digite a senha da fatura. Ela é usada só para abrir o arquivo e não fica guardada.</p><input id="senha" type="password" inputmode="numeric" autocomplete="off" aria-label="Senha do PDF"><div class="dados"><button value="">Cancelar</button><button class="bt" value="ok">Abrir</button></div></form></dialog>
+<dialog id="dimp"><form method="dialog"><h2>Restaurar esta cópia?</h2><p id="mimp"></p><div class="dados"><button value="">Cancelar</button><button class="bt" value="ok">Restaurar</button></div></form></dialog>
+<!--seed-->
+<script type="module" src="app.js"></script>
+</body>
+</html>
